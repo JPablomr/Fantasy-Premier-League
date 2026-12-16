@@ -2,7 +2,6 @@ import json
 import requests
 import unidecode
 import csv
-import sys
 
 class Player:
     def __init__(self, obj, squad) -> None:

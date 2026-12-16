@@ -18,7 +18,7 @@ def get_data(url):
     for script in scripts:
         if len(script.contents) > 0:
             filtered_scripts += [script]
-    return scripts
+    return filtered_scripts
 
 def get_epl_data():
     scripts = get_data("https://understat.com/league/EPL/2024")
@@ -121,10 +121,6 @@ def match_ids(understat_dir, data_dir):
             outf.write(p.us_id + "," + p.fpl_id + "," + p.us_name + "," + p.fpl_name + "\n")
 
 def main():
-    #parse_epl_data('data/2021-22/understat')
-    #md, sd, gd = get_player_data(318)
-    #match_frame = pd.DataFrame.from_records(md)
-    #match_frame.to_csv('auba.csv', index=False)
     match_ids('data/2026-27/understat', 'data/2026-27')
 
 if __name__ == '__main__':

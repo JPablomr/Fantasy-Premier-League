@@ -1,6 +1,5 @@
 import csv 
 import os
-from utility import uprint
 import pandas as pd
 
 def extract_stat_names(dict_of_stats):
@@ -76,9 +75,6 @@ def parse_entry_history(data, outfile_base):
     chips_df.to_csv(os.path.join(outfile_base, 'chips.csv'), index=False)
     season_df = pd.DataFrame.from_records(data["past"])
     season_df.to_csv(os.path.join(outfile_base, 'history.csv'), index=False)
-    #profile_data = data["entry"].pop('kit', data["entry"])
-    #profile_df = pd.DataFrame.from_records(profile_data)
-    #profile_df.to_csv(os.path.join(outfile_base, 'profile.csv'), index=False)
     gw_history_df = pd.DataFrame.from_records(data["current"])
     gw_history_df.to_csv(os.path.join(outfile_base, 'gws.csv'), index=False)
 
