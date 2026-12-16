@@ -1,9 +1,13 @@
 import sqlite3
 import pandas as pd
-
-import sqlite3
-import pandas as pd
 from itertools import combinations
+
+# Position mapping for element_type in FPL database
+POSITION_MAP = {
+    "DEF": 2,
+    "MID": 3,
+    "FWD": 4,
+}
 
 
 def analyze_combos(
@@ -13,10 +17,11 @@ def analyze_combos(
     remaining_slots,
     current_ppm,
     minimum_points,
+    element_type,
 ):
     conn = sqlite3.connect(db_file)
 
-    # Get only eligible midfielders first.
+    # Get only eligible players for the specified position first.
     #
     # This is much easier to reason about than putting all
     # filtering into the self-join.
@@ -29,11 +34,11 @@ def analyze_combos(
             now_cost,
             ppm
         FROM players
-        WHERE element_type = 3
+        WHERE element_type = ?
           AND total_points >= ?
     """
 
-    params = [minimum_points]
+    params = [element_type, minimum_points]
 
     if current_picks:
         query += f"""
@@ -41,7 +46,7 @@ def analyze_combos(
         """
         params.extend(current_picks)
 
-    midfielders = pd.read_sql_query(
+    players = pd.read_sql_query(
         query,
         conn,
         params=params,
@@ -49,9 +54,9 @@ def analyze_combos(
 
     conn.close()
 
-    print(f"Eligible midfielders: {len(midfielders)}")
+    print(f"Eligible players: {len(players)}")
 
-    if len(midfielders) < remaining_slots:
+    if len(players) < remaining_slots:
         return pd.DataFrame()
 
     results = []
@@ -59,7 +64,7 @@ def analyze_combos(
     # Generate combinations in Python.
     # SQL is still being used to retrieve/filter the data.
     for combo in combinations(
-        midfielders.itertuples(index=False),
+        players.itertuples(index=False),
         remaining_slots,
     ):
         combo_cost = sum(p.now_cost for p in combo)
@@ -101,9 +106,10 @@ def analyze_combos_points(
     remaining_slots,
     current_points,
     minimum_points,
+    element_type,
 ):
     """
-    Find the top 10 combinations of midfielders that:
+    Find the top 10 combinations of players that:
 
     - Are not already in current_picks
     - Have at least minimum_points total points
@@ -129,7 +135,10 @@ def analyze_combos_points(
         Total points of already selected players.
 
     minimum_points : float
-        Minimum total_points required for a candidate midfielder.
+        Minimum total_points required for a candidate player.
+
+    element_type : int
+        Position filter (2=DEF, 3=MID, 4=FWD).
 
     Returns
     -------
@@ -139,7 +148,7 @@ def analyze_combos_points(
 
     conn = sqlite3.connect(db_file)
 
-    # Get eligible midfielders
+    # Get eligible players for the specified position
     query = """
         SELECT
             web_name,
@@ -147,11 +156,11 @@ def analyze_combos_points(
             now_cost,
             ppm
         FROM players
-        WHERE element_type = 3
+        WHERE element_type = ?
           AND total_points >= ?
     """
 
-    params = [minimum_points]
+    params = [element_type, minimum_points]
 
     if current_picks:
         placeholders = ",".join(
@@ -164,7 +173,7 @@ def analyze_combos_points(
 
         params.extend(current_picks)
 
-    midfielders = pd.read_sql_query(
+    players = pd.read_sql_query(
         query,
         conn,
         params=params,
@@ -172,16 +181,16 @@ def analyze_combos_points(
 
     conn.close()
 
-    print(f"Eligible midfielders: {len(midfielders)}")
+    print(f"Eligible players: {len(players)}")
 
-    if len(midfielders) < remaining_slots:
+    if len(players) < remaining_slots:
         return pd.DataFrame()
 
     results = []
 
     # Generate all possible combinations
     for combo in combinations(
-        midfielders.itertuples(index=False),
+        players.itertuples(index=False),
         remaining_slots,
     ):
         combo_cost = sum(
@@ -228,7 +237,9 @@ def analyze_combos_points(
         .reset_index(drop=True)
     )
 
-def budget_version():
+
+def budget_version(position="DEF"):
+    element_type = POSITION_MAP[position]
     current_picks = []
 
     results = analyze_combos(
@@ -238,23 +249,38 @@ def budget_version():
         remaining_slots=5,
         current_ppm=0,
         minimum_points=90,
+        element_type=element_type,
     )
 
     print(results.to_string(index=False))
 
-def general_version():
+
+def general_version(position="DEF"):
+    element_type = POSITION_MAP[position]
     current_picks = []
+    
+    # Position-specific parameters
+    if position == "DEF":
+        budget, slots, min_points = 190, 3, 90
+    elif position == "MID":
+        budget, slots, min_points = 375, 5, 90
+    else:  # FWD
+        budget, slots, min_points = 220, 2, 0
+    
     results = analyze_combos_points(
         db_file="fpl.db",
         current_picks=current_picks,
-        remaining_budget=375,
-        remaining_slots=5,
+        remaining_budget=budget,
+        remaining_slots=slots,
         current_points=0,
-        minimum_points=90,
+        minimum_points=min_points,
+        element_type=element_type,
     )
     print(results.to_string(index=False))
 
-def bench_fodder_version():
+
+def bench_fodder_version(position="DEF"):
+    element_type = POSITION_MAP[position]
     current_picks = []
     
     results = analyze_combos_points(
@@ -264,9 +290,20 @@ def bench_fodder_version():
         remaining_slots=4,
         current_points=0,
         minimum_points=90,
+        element_type=element_type,
     )
     print(results.to_string(index=False))
 
-if __name__ == "__main__":
-    bench_fodder_version()
 
+if __name__ == "__main__":
+    import sys
+    
+    # Default to DEF if no argument provided
+    position = sys.argv[1].upper() if len(sys.argv) > 1 else "DEF"
+    
+    if position not in POSITION_MAP:
+        print(f"Invalid position: {position}")
+        print(f"Valid positions: {', '.join(POSITION_MAP.keys())}")
+        sys.exit(1)
+    
+    general_version(position)
